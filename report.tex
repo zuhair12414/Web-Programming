@@ -1,0 +1,366 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{amsmath}
+
+% ── Page style ──
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{CS-4032: Web Programming}
+\lhead{Assignment \#02}
+\rfoot{Page \thepage}
+
+% ── Code listing style ──
+\definecolor{codebg}{rgb}{0.95,0.95,0.95}
+\definecolor{codegreen}{rgb}{0.0,0.5,0.0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.5,0.0,0.5}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{codebg},
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{codepurple},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{red},
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    numbers=left,
+    numbersep=5pt,
+    frame=single,
+    tabsize=2
+}
+\lstset{style=mystyle}
+
+% ── Section formatting ──
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+
+\begin{document}
+
+% ═══════════════════════════════════════════════════════
+% TITLE PAGE
+% ═══════════════════════════════════════════════════════
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+
+    {\LARGE \textbf{CS-4032: Web Programming}}\\[0.5cm]
+    {\Large Assignment \#02}\\[1.5cm]
+
+    {\Huge \textbf{2D Cricket Web Application}}\\[0.5cm]
+    {\large Probability-Based Batting Game}\\[3cm]
+
+    % ── FILL IN YOUR DETAILS ──
+    {\large
+    \begin{tabular}{rl}
+        \textbf{Name:}         & YOUR NAME HERE \\[0.3cm]
+        \textbf{Roll Number:}  & XXi-XXXX \\[0.3cm]
+        \textbf{Section:}      & YOUR SECTION \\[0.3cm]
+    \end{tabular}
+    }\\[3cm]
+
+    {\large \today}\\[1cm]
+
+    % ── GitHub Link ──
+    \textbf{GitHub Repository:}\\
+    \url{https://github.com/YOUR-USERNAME/YOUR-REPO-NAME}
+
+    \vfill
+\end{titlepage}
+
+% ═══════════════════════════════════════════════════════
+% TABLE OF CONTENTS
+% ═══════════════════════════════════════════════════════
+\tableofcontents
+\newpage
+
+% ═══════════════════════════════════════════════════════
+% 1. INTRODUCTION
+% ═══════════════════════════════════════════════════════
+\section{Introduction}
+
+This report documents a 2D Cricket Web Application developed as part of CS-4032: Web Programming. The application is a single-player batting game built using \textbf{React}, \textbf{JavaScript}, \textbf{HTML5 Canvas}, and \textbf{CSS}. The game simulates cricket gameplay using a \textbf{probability-based power bar system} rather than pure randomness, ensuring that player skill and timing determine the outcome of each shot.
+
+\subsection{Technologies Used}
+\begin{itemize}[noitemsep]
+    \item \textbf{React 19} — Component-based UI with hooks (useState, useEffect, useRef, useCallback, useMemo)
+    \item \textbf{Vite} — Build tool and development server
+    \item \textbf{HTML5 Canvas} — 2D rendering of cricket ground, players, and animations
+    \item \textbf{CSS3} — Styling with custom properties, animations, and responsive design
+    \item \textbf{JavaScript (ES6+)} — Game logic, state management, and event handling
+\end{itemize}
+
+\subsection{Project Structure}
+\begin{verbatim}
+src/
+├── App.jsx                  # Main game controller
+├── App.css                  # All styling
+├── main.jsx                 # React entry point
+├── index.css                # Base styles
+└── components/
+    ├── CricketGround.jsx    # Canvas-based 2D field
+    ├── PowerBar.jsx         # Probability power bar + slider
+    ├── Scoreboard.jsx       # Dynamic score display
+    ├── Commentary.jsx       # Context-based commentary
+    └── BallHistory.jsx      # Ball-by-ball history chips
+\end{verbatim}
+
+% ═══════════════════════════════════════════════════════
+% 2. GAME LOGIC
+% ═══════════════════════════════════════════════════════
+\section{Game Logic and Working Mechanism}
+
+\subsection{Game Flow}
+
+The game follows a sequential phase system:
+
+\begin{enumerate}[noitemsep]
+    \item \textbf{Idle} — Player selects batting style and clicks ``Bowl''
+    \item \textbf{Bowling} — Ball animates from bowler to batsman across the pitch
+    \item \textbf{Playing} — Power bar slider starts bouncing; player clicks ``Play Shot'' to stop it
+    \item \textbf{Batting} — Bat swing animation plays
+    \item \textbf{Result} — Outcome is determined and displayed; game state updates
+    \item Back to \textbf{Idle} or \textbf{Game Over} if overs/wickets exhausted
+\end{enumerate}
+
+\subsection{Game Rules}
+\begin{itemize}[noitemsep]
+    \item Total overs: \textbf{2} (12 balls)
+    \item Total wickets: \textbf{2}
+    \item Game ends when all overs are bowled or all wickets are lost
+    \item Batting style can be changed between deliveries (not mid-delivery)
+\end{itemize}
+
+\subsection{Outcome Determination}
+
+The outcome is determined \textbf{entirely by the slider position} on the power bar when the player clicks. There is \textbf{no randomness} in outcome selection. The \texttt{getOutcome()} function maps the slider position (0--1) to the corresponding probability segment:
+
+\begin{lstlisting}[language=JavaScript,caption={Outcome determination — deterministic based on slider position}]
+export function getOutcome(sliderPos, style) {
+  const segments = PROBABILITIES[style];
+  let cumulative = 0;
+  for (const seg of segments) {
+    cumulative += seg.prob;
+    if (sliderPos <= cumulative) return seg.outcome;
+  }
+  return segments[segments.length - 1].outcome;
+}
+\end{lstlisting}
+
+% ═══════════════════════════════════════════════════════
+% 3. PROBABILITY MAPPING
+% ═══════════════════════════════════════════════════════
+\section{Mapping of Probabilities to the Power Bar}
+
+\subsection{Aggressive Batting}
+
+The aggressive style has \textbf{high risk and high reward}. The wicket probability is 40\%, but the six probability is 15\%.
+
+\begin{table}[H]
+\centering
+\caption{Aggressive Batting — Probability Distribution}
+\begin{tabular}{lccl}
+\toprule
+\textbf{Outcome} & \textbf{Probability} & \textbf{Bar Region} & \textbf{Color} \\
+\midrule
+Wicket   & 0.40 & 0.00 -- 0.40 & Red \\
+0 Runs   & 0.10 & 0.40 -- 0.50 & Gray \\
+1 Run    & 0.10 & 0.50 -- 0.60 & Orange \\
+2 Runs   & 0.10 & 0.60 -- 0.70 & Yellow \\
+3 Runs   & 0.05 & 0.70 -- 0.75 & Green \\
+4 Runs   & 0.10 & 0.75 -- 0.85 & Blue \\
+6 Runs   & 0.15 & 0.85 -- 1.00 & Purple \\
+\midrule
+\textbf{Total} & \textbf{1.00} & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Defensive Batting}
+
+The defensive style has \textbf{lower risk and lower reward}. The wicket probability is only 15\%, while singles have a 30\% chance.
+
+\begin{table}[H]
+\centering
+\caption{Defensive Batting — Probability Distribution}
+\begin{tabular}{lccl}
+\toprule
+\textbf{Outcome} & \textbf{Probability} & \textbf{Bar Region} & \textbf{Color} \\
+\midrule
+Wicket   & 0.15 & 0.00 -- 0.15 & Red \\
+0 Runs   & 0.20 & 0.15 -- 0.35 & Gray \\
+1 Run    & 0.30 & 0.35 -- 0.65 & Orange \\
+2 Runs   & 0.15 & 0.65 -- 0.80 & Yellow \\
+3 Runs   & 0.05 & 0.80 -- 0.85 & Green \\
+4 Runs   & 0.10 & 0.85 -- 0.95 & Blue \\
+6 Runs   & 0.05 & 0.95 -- 1.00 & Purple \\
+\midrule
+\textbf{Total} & \textbf{1.00} & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{How the Power Bar Works}
+
+The power bar is divided into colored segments, where each segment's \textbf{width is proportional to its probability}. For example, in aggressive mode, the Wicket segment occupies 40\% of the bar width.
+
+A slider continuously bounces left-to-right across the bar. When the player clicks ``Play Shot'', the slider's current position (a value between 0 and 1) determines which segment it falls in, and that segment's outcome is the result.
+
+\textbf{Example:} If the slider stops at position 0.32 in aggressive mode, it falls within the Wicket region (0.00--0.40), so the result is a Wicket.
+
+% ═══════════════════════════════════════════════════════
+% 4. ANIMATIONS
+% ═══════════════════════════════════════════════════════
+\section{Implementation of Animations}
+
+All animations are rendered on an \textbf{HTML5 Canvas} (900$\times$380 pixels) using the Canvas 2D API.
+
+\subsection{Bowling Animation}
+The ball travels from the bowler's end (left) to the batsman's end (right) using an eased interpolation:
+\begin{lstlisting}[language=JavaScript,caption={Eased ball travel — starts slow, accelerates}]
+function easeInQuad(t) {
+  return t * t;  // quadratic ease-in
+}
+// Ball position: BALL_START + (BALL_END - BALL_START) * easeInQuad(progress)
+\end{lstlisting}
+A \textbf{ball trail} (fading red circles) follows the ball during travel for visual feedback. The bowler stick-figure raises its arm during the bowling phase.
+
+\subsection{Batting Animation}
+The bat swing uses a smooth \textbf{eased rotation} from a ready stance to a follow-through position:
+\begin{lstlisting}[language=JavaScript,caption={Bat swing easing — smooth deceleration}]
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+// swingProgress animates from 0 to 1; angle = -0.3 + eased * -1.8
+\end{lstlisting}
+The bat rotates through a realistic arc (approximately 120 degrees) over 700ms.
+
+\subsection{Wicket Destruction Animation}
+When the outcome is a Wicket, the stumps \textbf{tilt outward} and the bails \textbf{fly upward} using animated offsets driven by a progress value (0 to 1).
+
+\subsection{Boundary Celebration}
+On a 4 or 6, colored particles \textbf{burst outward} from the center with a text flash (``BOUNDARY!'' or ``MAXIMUM!'') that fades over time.
+
+\subsection{Power Bar Slider}
+The slider marker (a triangle with a vertical line) bounces continuously at 60fps using \texttt{setInterval}. In active state, it glows yellow and pulses.
+
+% ═══════════════════════════════════════════════════════
+% 5. COMPONENT ARCHITECTURE
+% ═══════════════════════════════════════════════════════
+\section{Component Architecture (React)}
+
+The application is structured into \textbf{6 modular React components}, each with a single responsibility:
+
+\begin{table}[H]
+\centering
+\caption{Component Responsibilities}
+\begin{tabular}{ll}
+\toprule
+\textbf{Component} & \textbf{Responsibility} \\
+\midrule
+\texttt{App.jsx}            & Main controller — game state, phase logic, event handlers \\
+\texttt{CricketGround.jsx}  & Canvas rendering — field, players, ball, animations \\
+\texttt{PowerBar.jsx}       & Probability bar segments, slider marker, legend \\
+\texttt{Scoreboard.jsx}     & Dynamic score display (runs/wickets/overs/balls) \\
+\texttt{Commentary.jsx}     & Context-based commentary with stable random selection \\
+\texttt{BallHistory.jsx}    & Ball-by-ball outcome chips \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{State Management}
+
+All game state is managed in \texttt{App.jsx} using React hooks:
+\begin{itemize}[noitemsep]
+    \item \texttt{useState} — runs, wickets, ballsPlayed, battingStyle, phase, sliderPos, lastOutcome, ballHistory, stats
+    \item \texttt{useRef} — interval IDs (slider, bowling), slider direction, bat angle
+    \item \texttt{useCallback} — memoized event handlers for startBowling and playShot
+    \item \texttt{useMemo} — stable commentary selection (prevents flickering)
+\end{itemize}
+
+% ═══════════════════════════════════════════════════════
+% 6. BONUS FEATURES
+% ═══════════════════════════════════════════════════════
+\section{Bonus Features}
+
+\begin{enumerate}[noitemsep]
+    \item \textbf{Dynamic Commentary System} — 3--4 unique messages per outcome type, randomly selected and displayed after each ball. Uses \texttt{useMemo} to prevent re-render flickering.
+    \item \textbf{Ball-by-Ball History} — Visual colored chips showing each delivery result (W/0/1/2/3/4/6) with color coding.
+    \item \textbf{Match Statistics on Game Over} — Run rate, fours, sixes, dot balls, and boundary runs displayed in a stats grid.
+    \item \textbf{Retro Broadcast UI Theme} — Styled as a 2000s-era cricket TV broadcast with condensed fonts (Oswald/Teko), mustard-yellow + navy palette, and broadcast-style scoreboard ticker.
+    \item \textbf{Canvas Animations} — Ball trail, wicket destruction, boundary celebration particles, smooth bat swing rotation.
+\end{enumerate}
+
+% ═══════════════════════════════════════════════════════
+% 7. SCREENSHOTS
+% ═══════════════════════════════════════════════════════
+\section{Screenshots}
+
+% ── INSTRUCTIONS ──
+% Replace each \includegraphics path with your actual screenshot file.
+% Each screenshot must show a sticky note with your Name, Roll Number, and Section.
+% Place screenshot image files in the same folder as this .tex file, or use full paths.
+
+\subsection{Aggressive Batting in Action}
+\begin{figure}[H]
+    \centering
+    % \includegraphics[width=\textwidth]{screenshots/aggressive_batting.png}
+    \caption{Aggressive batting mode — power bar shows 40\% wicket region, high-risk distribution}
+    \textit{[Insert screenshot here — include sticky note with Name, Roll Number, Section]}
+\end{figure}
+
+\subsection{Defensive Batting in Action}
+\begin{figure}[H]
+    \centering
+    % \includegraphics[width=\textwidth]{screenshots/defensive_batting.png}
+    \caption{Defensive batting mode — power bar shows 15\% wicket region, 30\% single region}
+    \textit{[Insert screenshot here — include sticky note with Name, Roll Number, Section]}
+\end{figure}
+
+\subsection{Power Bar Visible During Gameplay}
+\begin{figure}[H]
+    \centering
+    % \includegraphics[width=\textwidth]{screenshots/power_bar.png}
+    \caption{Power bar with slider actively bouncing — segments proportional to probabilities}
+    \textit{[Insert screenshot here — include sticky note with Name, Roll Number, Section]}
+\end{figure}
+
+\subsection{Scoreboard Updates Reflecting Game Progress}
+\begin{figure}[H]
+    \centering
+    % \includegraphics[width=\textwidth]{screenshots/scoreboard_update.png}
+    \caption{Scoreboard showing updated runs, wickets, overs, and ball-by-ball history}
+    \textit{[Insert screenshot here — include sticky note with Name, Roll Number, Section]}
+\end{figure}
+
+\subsection{Game Over Screen}
+\begin{figure}[H]
+    \centering
+    % \includegraphics[width=\textwidth]{screenshots/game_over.png}
+    \caption{Game over screen with final score, match statistics, and ball-by-ball summary}
+    \textit{[Insert screenshot here — include sticky note with Name, Roll Number, Section]}
+\end{figure}
+
+% ═══════════════════════════════════════════════════════
+% 8. HOW TO RUN
+% ═══════════════════════════════════════════════════════
+\section{How to Run}
+
+\begin{enumerate}[noitemsep]
+    \item Install dependencies: \texttt{npm install}
+    \item Start development server: \texttt{npm run dev}
+    \item Open \texttt{http://localhost:5173} in a browser
+    \item To build for production: \texttt{npm run build}
+\end{enumerate}
+
+\end{document}
